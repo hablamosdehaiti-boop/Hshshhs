@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chat App - Micrófono Optimizado</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root { --green: #25D366; --dark: #128C7E; --muted: #667; --bg: #e5ddd5; }
+        * { box-sizing: border-box; margin:0; padding:0; }
+        html, body { height:100%; }
+        body { font-family: Helvetica, Arial, system-ui, sans-serif; background: linear-gradient(135deg,#f8f9fa,#eaeaea); color:#111; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; overflow:hidden; }
+
+        .app { display:flex; height:100vh; width:100%; }
+
+        /* SIDEBAR */
+        .sidebar { width:360px; background:#fff; border-right:1px solid #eee; display:flex; flex-direction:column; flex-shrink:0; }
+        .sidebar .top { background:var(--dark); color:#fff; padding:12px; display:flex; align-items:center; justify-content:space-between; }
+        .profile-mini { display:flex; align-items:center; gap:12px; }
+        .profile-mini img { width:48px; height:48px; border-radius:50%; object-fit:cover; border:2px solid rgba(255,255,255,0.15); }
+        .profile-mini .info { display:flex; flex-direction:column; }
+        .profile-mini .info .name { font-weight:700; }
+        .profile-mini .info .status { font-size:12px; opacity:0.95; }
+
+        .search { padding:10px; border-bottom:1px solid #eee; position:relative; background:#fff; z-index:2; }
+        .search input { width:100%; padding:10px; border-radius:20px; border:1px solid #ddd; font-size:14px; }
+
+        .contacts { flex:1; overflow:auto; background:#fff; padding-bottom:8px; }
+        .contact { display:flex; gap:12px; padding:12px; border-bottom:1px solid #f1f1f1; cursor:pointer; align-items:center; position:relative; }
+        .contact img { width:56px; height:56px; border-radius:50%; object-fit:cover; }
+        .contact .meta { flex:1; display:flex; flex-direction:column; }
+        .contact .meta .name { font-weight:600; }
+        .contact .meta .bio { font-size:13px; color:var(--muted); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+        .sidebar-foot { padding:12px; font-size:13px; color:var(--muted); border-top:1px solid #eee; }
+
+        .badge {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            background: red;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* MAIN */
+        .main { flex:1; display:flex; flex-direction:column; min-width:0; padding:12px; gap:12px; }
+
+        .topbar { height:64px; background:linear-gradient(180deg,var(--green),var(--dark)); color:#fff; display:flex; align-items:center; gap:12px; padding:10px 16px; border-radius:12px; box-shadow:0 6px 20px rgba(0,0,0,0.12); }
+        .topbar .left { display:flex; align-items:center; gap:12px; }
+        .topbar img { width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid rgba(255,255,255,0.12); }
+
+        /* Chat area with glassmorphism */
+        .chat-area {
+            flex:1;
+            overflow-y:auto;
+            padding:20px;
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 18px;
+            box-shadow: inset 0 1px 4px rgba(255,255,255,0.6), 0 6px 30px rgba(0,0,0,0.12);
+            scroll-behavior: smooth;
+            max-height: calc(100vh - 180px);
+            position:relative;
+            z-index:1;
+        }
+
+        .bubble { max-width:70%; padding:12px 14px; border-radius:18px; line-height:1.3; font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,0.12); margin:8px 0; position:relative; transition: transform .18s ease, box-shadow .18s ease; }
+        .bubble.me { margin-left:auto; background: linear-gradient(135deg,#dcf8c6,#b8f1a8); border-bottom-right-radius:6px; }
+        .bubble.other { margin-right:auto; background: linear-gradient(135deg,#fff,#f5f5f5); border-bottom-left-radius:6px; display:flex; gap:8px; align-items:flex-start; }
+        .bubble.other img { width:34px; height:34px; border-radius:50%; object-fit:cover; margin-top:4px; }
+        .bubble:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
+
+        .time { font-size:11px; color:var(--muted); margin-top:6px; text-align:right; }
+
+        /* composer fixed and responsive */
+        .composer { height:68px; padding:10px; background:#fff; border-top:1px solid #ddd; display:flex; align-items:center; gap:8px; position:sticky; bottom:0; z-index:60; border-radius:12px; box-shadow:0 -6px 20px rgba(0,0,0,0.06); }
+        .composer input { flex:1; height:48px; padding:0 14px; border:1px solid #e6e6e6; border-radius:24px; font-size:15px; outline:none; background:linear-gradient(180deg,#fff,#fafafa); }
+        .composer .icon-btn { background:transparent; border:none; font-size:18px; color:var(--muted); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:50%; transition:all .18s ease; }
+        .composer .icon-btn:hover { transform:translateY(-3px); background:rgba(0,0,0,0.04); }
+
+        /* Buttons - glass/3D */
+        button, .btn {
+          border: none;
+          border-radius: 14px;
+          padding: 0.7em 1.2em;
+          font-size: clamp(13px, 1.6vw, 15px);
+          font-weight: 600;
+          cursor: pointer;
+          background: rgba(255,255,255,0.22);
+          color: #111;
+          backdrop-filter: blur(8px);
+          box-shadow: 0 6px 18px rgba(0,0,0,0.12), inset 0 1px 4px rgba(255,255,255,0.45);
+          transition: all 0.22s ease;
+          display:inline-flex;
+          align-items:center;
+          justify-content:center;
+          gap:8px;
+        }
+        button:hover, .btn:hover { transform:translateY(-3px); box-shadow:0 10px 30px rgba(0,0,0,0.2); }
+        button:active, .btn:active { transform:translateY(0); box-shadow:0 6px 16px rgba(0,0,0,0.12); }
+
+        .btn.primary { background: linear-gradient(135deg,var(--green),var(--dark)); color:#fff; box-shadow:0 8px 26px rgba(18,140,126,0.26); }
+        .btn.secondary { background:#fff; color:#333; border:1px solid #eee; }
+
+        /* circular composer buttons responsive */
+        .composer button#sendBtn, .composer button#voiceBtn, .composer button#attachBtn, .composer button#emojiBtn {
+          width: clamp(36px, 9vw, 46px);
+          height: clamp(36px, 9vw, 46px);
+          border-radius:50%;
+          background: linear-gradient(135deg,var(--green),var(--dark));
+          color:#fff;
+          font-size: clamp(15px, 4vw, 18px);
+          box-shadow:0 6px 20px rgba(0,0,0,0.22);
+          flex-shrink:0;
+        }
+        .composer button#emojiBtn { background:transparent; color:var(--muted); box-shadow:none; }
+        .composer button#sendBtn { display:none; }
+
+        /* multimedia */
+        .chat-area img, .chat-area video, .chat-area audio {
+          max-width: 100%;
+          height: auto;
+          border-radius: 12px;
+          box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+          display:block;
+        }
+        .chat-area a.file-link { display:inline-block; margin-top:6px; color:var(--dark); text-decoration:underline; }
+
+        /* delete button */
+        .delete-btn { background:transparent; border:none; color:#c33; font-size:16px; cursor:pointer; display:none; position:absolute; top:6px; right:6px; }
+        .bubble.me .delete-btn { display:inline-block; }
+
+        /* recording indicator */
+        .recording-indicator {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            z-index: 10000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        .recording-dot {
+            width: 20px;
+            height: 20px;
+            background: red;
+            border-radius: 50%;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        /* responsive adjustments */
+        @media (max-width: 1100px) {
+          .sidebar { width:320px; }
+        }
+        @media (max-width:900px) {
+          .sidebar { position:fixed; left:-100%; top:0; height:100%; width:100%; max-width:none; z-index:60; transition:left .2s ease; }
+          .sidebar.open{ left:0; }
+          .main { margin-left:0; padding:10px; }
+          .topbar .left { gap:8px; }
+          .chat-area { padding:12px; max-height: calc(100vh - 140px); border-radius:12px; }
+          .composer { height:72px; padding:8px; border-radius:10px; }
+          .composer input { height:44px; }
+        }
+        @media (max-width:480px) {
+          .bubble { font-size:13px; padding:8px; border-radius:16px; }
+          .composer button#sendBtn, .composer button#voiceBtn, .composer button#attachBtn, .composer button#emojiBtn { width:36px; height:36px; font-size:14px; }
+          .sidebar .top .profile-mini img { width:40px; height:40px; }
+        }
+        @media (max-width: 480px) {
+          .bubble { font-size: 13px; padding: 8px 10px; max-width: 90%; }
+          .composer { gap: 6px; padding: 6px; }
+          .composer input { font-size: 13px; padding: 8px; }
+          .composer button { width: 34px; height: 34px; font-size: 14px; }
+          .sidebar { width: 100%; }
+        }
+        @media (max-width: 360px) {
+          .bubble { font-size: 12px; padding: 6px 8px; }
+          .composer input { font-size: 12px; padding: 6px; }
+          .composer button { width: 30px; height: 30px; font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Recording indicator -->
+    <div class="recording-indicator" id="recordingIndicator">
+        <div class="recording-dot"></div>
+        <div>Grabando... Toca para detener</div>
+    </div>
+
+    <div class="app">
+        <aside class="sidebar" id="sidebar">
+            <div class="top">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <div class="profile-mini">
+                        <img id="myAvatar" src="https://via.placeholder.com/150" alt="mi avatar">
+                        <div class="info">
+                            <div class="name" id="myName">Usuario</div>
+                            <div class="status" id="myStatus">Disponible</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="contacts" id="contactsList">
+                <div class="contact">
+                    <img src="https://via.placeholder.com/150" alt="Usuario 1">
+                    <div class="meta">
+                        <div class="name">Usuario 1</div>
+                        <div class="bio">En línea</div>
+                    </div>
+                </div>
+                <div class="contact">
+                    <img src="https://via.placeholder.com/150" alt="Usuario 2">
+                    <div class="meta">
+                        <div class="name">Usuario 2</div>
+                        <div class="bio">Disponible</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <section class="main">
+            <div class="topbar">
+                <button id="menuBtn" style="background:transparent;border:none;color:#fff;font-size:20px">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div class="left">
+                    <img id="chatAvatar" src="https://via.placeholder.com/150" alt="chat avatar">
+                    <div>
+                        <div class="title" id="chatName">Chat de prueba</div>
+                        <div style="font-size:13px;color:rgba(255,255,255,0.9)" id="chatStatus">En línea</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-area" id="chatArea">
+                <div style="color:var(--muted);align-self:center">Presiona el micrófono para grabar un mensaje de voz</div>
+            </div>
+
+            <div class="composer">
+                <button id="emojiBtn" title="Emojis" class="icon-btn"><i class="fa-regular fa-face-smile"></i></button>
+                <button id="attachBtn" title="Adjuntar" class="icon-btn"><i class="fa-solid fa-paperclip"></i></button>
+                <input id="messageInput" placeholder="Escribe un mensaje" />
+                <button id="voiceBtn" title="Grabar voz" class="icon-btn"><i class="fa-solid fa-microphone"></i></button>
+                <button id="sendBtn" title="Enviar" class="icon-btn"><i class="fa-solid fa-paper-plane"></i></button>
+            </div>
+        </section>
+    </div>
+
+    <script>
+    // ==================== CONFIGURACIÓN DEL MICRÓFONO ====================
+    const voiceBtn = document.getElementById('voiceBtn');
+    const recordingIndicator = document.getElementById('recordingIndicator');
+    const chatArea = document.getElementById('chatArea');
+    
+    // Variables para la grabación
+    let mediaRecorder;
+    let audioChunks = [];
+    let isRecording = false;
+    let audioStream;
+    
+    // Configuración de Cloudinary (para subir el audio)
+    const CLOUD_NAME = "dzdufqcem";
+    const UPLOAD_PRESET = "chat_up_2025";
+    
+    // Detectar si estamos en un entorno móvil
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    
+    // Función para solicitar permisos del micrófono
+    async function getMicrophonePermission() {
+        try {
+            // En móviles, necesitamos una interacción del usuario para solicitar permisos
+            if (isMobile) {
+                // Mostrar un mensaje instructivo
+                if (!window.micPermissionRequested) {
+                    alert("Para grabar audio, primero debes permitir el acceso al micrófono. Toca el botón del micrófono para comenzar.");
+                    window.micPermissionRequested = true;
+                }
+            }
+            
+            // Solicitar acceso al micrófono
+            audioStream = await navigator.mediaDevices.getUserMedia({ 
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                    // Configuraciones específicas para móviles
+                    sampleRate: isMobile ? 22050 : 44100,
+                    channelCount: 1
+                } 
+            });
+            
+            return audioStream;
+        } catch (error) {
+            console.error("Error al acceder al micrófono:", error);
+            
+            // Mensajes de error específicos
+            if (error.name === 'NotAllowedError') {
+                alert("Permiso de micrófono denegado. Por favor, permite el acceso al micrófono en la configuración de tu navegador.");
+            } else if (error.name === 'NotFoundError') {
+                alert("No se encontró ningún micrófono. Asegúrate de que tu dispositivo tenga un micrófono funcionando.");
+            } else if (error.name === 'NotSupportedError') {
+                alert("Tu navegador no soporta grabación de audio. Intenta con Chrome, Firefox o Safari.");
+            } else {
+                alert("Error al acceder al micrófono: " + error.message);
+            }
+            
+            return null;
+        }
+    }
+    
+    // Función para iniciar la grabación
+    async function startRecording() {
+        try {
+            // Obtener permisos del micrófono
+            const stream = await getMicrophonePermission();
+            if (!stream) return;
+            
+            // Configurar MediaRecorder con opciones compatibles
+            const options = {
+                mimeType: 'audio/webm;codecs=opus'
+            };
+            
+            // Verificar si el tipo MIME es compatible
+            if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+                // Fallback a opciones más básicas
+                delete options.mimeType;
+            }
+            
+            mediaRecorder = new MediaRecorder(stream, options);
+            audioChunks = [];
+            
+            // Configurar eventos
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    audioChunks.push(event.data);
+                }
+            };
+            
+            mediaRecorder.onstop = async () => {
+                // Crear el blob de audio
+                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                
+                // Subir y enviar el audio
+                await uploadAndSendAudio(audioBlob);
+                
+                // Detener el stream
+                stream.getTracks().forEach(track => track.stop());
+                
+                // Ocultar indicador de grabación
+                recordingIndicator.style.display = 'none';
+            };
+            
+            // Iniciar la grabación
+            mediaRecorder.start(100); // Grabar en chunks de 100ms para mejor compatibilidad
+            
+            isRecording = true;
+            voiceBtn.innerHTML = '<i class="fa-solid fa-stop" style="color:red"></i>';
+            
+            // Mostrar indicador de grabación
+            recordingIndicator.style.display = 'flex';
+            
+            // En móviles, agregar evento para detener al tocar fuera
+            if (isMobile) {
+                document.addEventListener('click', stopRecordingOnTap, true);
+            }
+            
+        } catch (error) {
+            console.error("Error al iniciar la grabación:", error);
+            alert("Error al iniciar la grabación: " + error.message);
+        }
+    }
+    
+    // Función para detener la grabación al tocar fuera (solo móviles)
+    function stopRecordingOnTap(event) {
+        // No detener si se hace clic en el botón de grabación o en el indicador
+        if (!event.target.closest('#voiceBtn') && !event.target.closest('#recordingIndicator')) {
+            stopRecording();
+        }
+    }
+    
+    // Función para detener la grabación
+    function stopRecording() {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            isRecording = false;
+            voiceBtn.innerHTML = '<i class="fa-solid fa-microphone"></i>';
+            
+            // Remover el event listener en móviles
+            if (isMobile) {
+                document.removeEventListener('click', stopRecordingOnTap, true);
+            }
+        }
+    }
+    
+    // Función para subir y enviar el audio
+    async function uploadAndSendAudio(audioBlob) {
+        try {
+            // Crear FormData para la subida
+            const formData = new FormData();
+            formData.append('file', audioBlob, `audio_${Date.now()}.webm`);
+            formData.append('upload_preset', UPLOAD_PRESET);
+            
+            // Mostrar mensaje de "Subiendo audio..."
+            const uploadMsg = document.createElement('div');
+            uploadMsg.className = 'bubble me';
+            uploadMsg.innerHTML = '<div>Subiendo audio...</div>';
+            chatArea.appendChild(uploadMsg);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            
+            // Subir a Cloudinary
+            const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/upload`, {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (!response.ok) {
+                throw new Error('Error al subir el audio');
+            }
+            
+            const data = await response.json();
+            
+            // Remover el mensaje de "Subiendo audio..."
+            uploadMsg.remove();
+            
+            // Crear elemento de audio para reproducir
+            const audioUrl = data.secure_url;
+            
+            // Crear mensaje con el audio
+            const audioMsg = document.createElement('div');
+            audioMsg.className = 'bubble me';
+            audioMsg.innerHTML = `
+                <div>🎤 Mensaje de voz</div>
+                <audio controls style="max-width:100%;height:40px;margin-top:6px">
+                    <source src="${audioUrl}" type="audio/webm">
+                    Tu navegador no soporta audio.
+                </audio>
+                <div class="time">${new Date().toLocaleTimeString()}</div>
+            `;
+            
+            chatArea.appendChild(audioMsg);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            
+        } catch (error) {
+            console.error("Error al subir el audio:", error);
+            alert("Error al enviar el mensaje de voz: " + error.message);
+        }
+    }
+    
+    // Event listener para el botón de grabación
+    voiceBtn.addEventListener('click', function() {
+        if (!isRecording) {
+            startRecording();
+        } else {
+            stopRecording();
+        }
+    });
+    
+    // Event listener para el indicador de grabación (para detener al tocarlo en móviles)
+    recordingIndicator.addEventListener('click', function() {
+        if (isRecording) {
+            stopRecording();
+        }
+    });
+    
+    // Event listener para el input de texto (alternar entre micrófono y enviar)
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    
+    messageInput.addEventListener('input', function() {
+        if (messageInput.value.trim().length > 0) {
+            sendBtn.style.display = 'inline-flex';
+            voiceBtn.style.display = 'none';
+        } else {
+            sendBtn.style.display = 'none';
+            voiceBtn.style.display = 'inline-flex';
+        }
+    });
+    
+    // Función para enviar mensaje de texto (solo como demo)
+    sendBtn.addEventListener('click', function() {
+        const text = messageInput.value.trim();
+        if (!text) return;
+        
+        const textMsg = document.createElement('div');
+        textMsg.className = 'bubble me';
+        textMsg.innerHTML = `
+            <div>${text}</div>
+            <div class="time">${new Date().toLocaleTimeString()}</div>
+        `;
+        
+        chatArea.appendChild(textMsg);
+        chatArea.scrollTop = chatArea.scrollHeight;
+        
+        messageInput.value = '';
+        sendBtn.style.display = 'none';
+        voiceBtn.style.display = 'inline-flex';
+    });
+    
+    // Permitir enviar con Enter
+    messageInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            sendBtn.click();
+        }
+    });
+    
+    // ==================== INICIALIZACIÓN ====================
+    // Verificar compatibilidad con MediaRecorder
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+        alert("Tu navegador no soporta grabación de audio. Intenta con Chrome, Firefox o Safari.");
+        voiceBtn.disabled = true;
+        voiceBtn.innerHTML = '<i class="fa-solid fa-microphone-slash"></i>';
+    }
+    
+    // Mensaje inicial para móviles
+    if (isMobile) {
+        const mobileMsg = document.createElement('div');
+        mobileMsg.className = 'bubble other';
+        mobileMsg.innerHTML = `
+            <img src="https://via.placeholder.com/40" alt="Sistema">
+            <div>
+                <strong>Sistema</strong>
+                <div style="font-size:13px;margin-top:6px">
+                    Para grabar audio, toca el botón del micrófono y permite el acceso cuando te lo solicite.
+                </div>
+            </div>
+            <div class="time">${new Date().toLocaleTimeString()}</div>
+        `;
+        chatArea.appendChild(mobileMsg);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+    </script>
+</body>
+</html>
